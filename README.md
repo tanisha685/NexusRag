@@ -1,558 +1,358 @@
-# Multi-Modal RAG Agent with Agentic Workflows
+# NexusRAG – Multi-Tenant AI Knowledge Management Platform
 
-A production-grade Retrieval-Augmented Generation (RAG) system with advanced agentic capabilities, built with LangGraph, Anthropic Claude, and modern Python stack.
+**An AI-powered enterprise knowledge platform that enables organizations to securely connect, manage, and query their internal data through Retrieval-Augmented Generation (RAG).**
 
-## 🎯 Features
-
-- **Multi-Modal Document Processing**: PDF, images (OCR), tables, markdown, HTML, and code
-- **Hybrid Search**: Dense (semantic) + sparse (BM25) retrieval with re-ranking
-- **Agentic Workflows**: LangGraph-powered state machine with planning, tool use, and self-reflection
-- **Production-Ready API**: FastAPI with async endpoints, rate limiting, and CORS
-- **Advanced Retrieval**: Query transformation, HyDE, multi-query generation
-- **Full Observability**: LangSmith tracing, Prometheus metrics, structured logging
-- **Evaluation Framework**: RAGAS metrics and quality benchmarking
-- **Scalable Architecture**: Redis caching, vector DB (Qdrant/ChromaDB), Docker deployment
-
-## 📋 Table of Contents
-
-- [Architecture](#architecture)
-- [Quick Start](#quick-start)
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Usage](#usage)
-- [API Documentation](#api-documentation)
-- [Development](#development)
-- [Testing](#testing)
-- [Deployment](#deployment)
-- [Troubleshooting](#troubleshooting)
-
-## 🏗️ Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        FastAPI REST API                          │
-│  ┌──────────┬──────────┬──────────┬──────────┬────────────┐    │
-│  │  Query   │  Ingest  │  Health  │  Metrics │  Streaming │    │
-│  └──────────┴──────────┴──────────┴──────────┴────────────┘    │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    RAG Agent (LangGraph)                         │
-│  ┌──────────────────────────────────────────────────────────┐  │
-│  │  Planner → Retriever → Re-Ranker → Generator → Reflector │  │
-│  └──────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────┘
-           │                  │                  │
-           ▼                  ▼                  ▼
-┌────────────────┐  ┌──────────────────┐  ┌────────────────┐
-│  Tool Registry │  │  Hybrid Search   │  │  LLM Client    │
-│  - Retriever   │  │  - Dense (Vec)   │  │  (Claude 3.5)  │
-│  - Calculator  │  │  - Sparse (BM25) │  └────────────────┘
-│  - Web Search  │  │  - Re-ranking    │
-│  - Code Exec   │  └──────────────────┘
-└────────────────┘           │
-                             ▼
-                  ┌───────────────────────┐
-                  │  Vector Database      │
-                  │  - Qdrant / ChromaDB  │
-                  └───────────────────────┘
-```
-
-## 🚀 Quick Start
-
-### 5-Minute Setup
-
-1. **Clone and navigate:**
-```bash
-git clone <repository-url>
-cd multimodal-rag-agent
-```
-
-2. **Create environment file:**
-```bash
-cp .env.example .env
-# Edit .env and add your ANTHROPIC_API_KEY
-```
-
-3. **Start with Docker:**
-```bash
-docker-compose -f docker/docker-compose.yml up -d
-```
-
-4. **Verify it's running:**
-```bash
-curl http://localhost:8000/api/v1/health
-```
-
-5. **Test query:**
-```bash
-curl -X POST http://localhost:8000/api/v1/query \
-  -H "Content-Type: application/json" \
-  -d '{"query": "What is machine learning?"}'
-```
-
-## 📦 Installation
-
-### Prerequisites
-
-- Python 3.10+
-- Docker & Docker Compose (for containerized deployment)
-- Tesseract OCR (for image processing)
-- Anthropic API key
-
-### Local Development Setup
-
-1. **Create virtual environment:**
-```bash
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-```
-
-2. **Install dependencies:**
-```bash
-pip install -r requirements.txt
-```
-
-3. **Install Tesseract (for OCR):**
-```bash
-# macOS
-brew install tesseract
-
-# Ubuntu/Debian
-sudo apt-get install tesseract-ocr
-
-# Windows
-# Download from: https://github.com/UB-Mannheim/tesseract/wiki
-```
-
-4. **Set up environment:**
-```bash
-cp .env.example .env
-# Edit .env with your configuration
-```
-
-5. **Start services:**
-```bash
-# Option 1: Use Docker for dependencies only
-docker-compose -f docker/docker-compose.yml up -d qdrant redis
-
-# Option 2: Install locally (Qdrant, Redis)
-```
-
-## ⚙️ Configuration
-
-### Environment Variables
-
-Edit `.env` file with your configuration:
-
-```bash
-# LLM Configuration
-ANTHROPIC_API_KEY=your_api_key_here
-LLM_MODEL=claude-3-5-sonnet-20241022
-LLM_TEMPERATURE=0.0
-LLM_MAX_TOKENS=4096
-
-# Vector Database (choose one)
-QDRANT_URL=http://localhost:6333
-# OR
-CHROMA_PERSIST_DIR=./data/chroma
-VECTOR_DB_TYPE=qdrant  # or 'chroma'
-
-# Redis Cache
-REDIS_URL=redis://localhost:6379/0
-
-# Observability
-LANGSMITH_API_KEY=your_langsmith_key  # Optional
-LANGSMITH_TRACING=false
-LOG_LEVEL=INFO
-
-# Retrieval Configuration
-RETRIEVAL_TOP_K=10
-RERANK_TOP_K=5
-CHUNK_SIZE=512
-CHUNK_OVERLAP=50
-```
-
-## 📚 Usage
-
-### Starting the Application
-
-**Development mode:**
-```bash
-make run
-# or
-uvicorn src.api.main:app --reload
-```
-
-**Production mode:**
-```bash
-make run-prod
-# or
-uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --workers 4
-```
-
-### Document Ingestion
-
-**Ingest a directory:**
-```bash
-python scripts/ingest_documents.py /path/to/documents --collection my_docs
-```
-
-**Via API:**
-```bash
-# Single document
-curl -X POST http://localhost:8000/api/v1/ingest \
-  -H "Content-Type: application/json" \
-  -d '{
-    "text": "Your document text here",
-    "metadata": {"source": "api", "type": "text"}
-  }'
-
-# Batch from directory
-curl -X POST http://localhost:8000/api/v1/ingest/batch \
-  -H "Content-Type: application/json" \
-  -d '{
-    "directory": "/path/to/documents",
-    "recursive": true
-  }'
-
-# File upload
-curl -X POST http://localhost:8000/api/v1/ingest/upload \
-  -F "file=@document.pdf"
-```
-
-### Querying the RAG System
-
-**Python SDK:**
-```python
-import asyncio
-from src.agents.rag_agent import create_rag_agent
-from src.retrieval.vector_store import get_retriever
-
-async def query_rag():
-    retriever = await get_retriever()
-    agent = await create_rag_agent(retriever)
-
-    result = await agent.run(
-        query="What is machine learning?",
-    )
-
-    print(f"Answer: {result['answer']}")
-    print(f"Documents: {len(result['documents'])}")
-    print(f"Reflection Score: {result['reflection']['score']}/10")
-
-asyncio.run(query_rag())
-```
-
-**API Call:**
-```bash
-curl -X POST http://localhost:8000/api/v1/query \
-  -H "Content-Type: application/json" \
-  -d '{
-    "query": "Explain neural networks",
-    "top_k": 5,
-    "use_reflection": true
-  }'
-```
-
-**Streaming Response:**
-```bash
-curl -X POST http://localhost:8000/api/v1/query/stream \
-  -H "Content-Type: application/json" \
-  -d '{"query": "What is deep learning?"}' \
-  --no-buffer
-```
-
-## 📖 API Documentation
-
-Once the server is running, visit:
-
-- **Swagger UI**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
-
-### Main Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/v1/query` | POST | Query the RAG system |
-| `/api/v1/query/stream` | POST | Stream query results |
-| `/api/v1/ingest` | POST | Ingest single document |
-| `/api/v1/ingest/batch` | POST | Batch ingest from directory |
-| `/api/v1/ingest/upload` | POST | Upload and ingest file |
-| `/api/v1/health` | GET | Health check with dependencies |
-| `/api/v1/health/readiness` | GET | Kubernetes readiness probe |
-| `/api/v1/health/liveness` | GET | Kubernetes liveness probe |
-
-## 🛠️ Development
-
-### Project Structure
-
-```
-multimodal-rag-agent/
-├── src/
-│   ├── agents/           # Agent workflows and tools
-│   ├── api/              # FastAPI application
-│   ├── database/         # Database models and interfaces
-│   ├── evaluation/       # Metrics and benchmarking
-│   ├── generation/       # LLM client and prompts
-│   ├── ingestion/        # Document loaders and chunking
-│   ├── observability/    # Logging, tracing, metrics
-│   ├── retrieval/        # Embeddings, vector store, search
-│   └── utils/            # Config, cache, exceptions
-├── tests/                # Unit, integration, evaluation tests
-├── scripts/              # CLI scripts for operations
-├── configs/              # Configuration files
-└── docker/               # Docker and deployment files
-```
-
-### Code Quality
-
-**Linting and formatting:**
-```bash
-make lint    # Check code quality
-make format  # Auto-fix issues
-```
-
-**Type checking:**
-```bash
-# Ruff includes basic type checking
-make lint
-```
-
-## 🧪 Testing
-
-**Run all tests:**
-```bash
-make test
-```
-
-**Run with coverage:**
-```bash
-make test-cov
-```
-
-**Run specific test suites:**
-```bash
-make test-unit         # Unit tests only
-make test-integration  # Integration tests only
-```
-
-**Individual test file:**
-```bash
-pytest tests/unit/test_retrieval.py -v
-```
-
-### Evaluation
-
-**Run quality evaluation:**
-```bash
-python scripts/evaluate_rag.py configs/evaluation/sample_queries.json
-```
-
-**Run performance benchmark:**
-```bash
-python scripts/benchmark.py --num-queries 20
-```
-
-## 🚢 Deployment
-
-### Docker Deployment
-
-**Build image:**
-```bash
-make docker-build
-```
-
-**Start all services:**
-```bash
-make docker-up
-```
-
-**View logs:**
-```bash
-make docker-logs
-```
-
-**Stop services:**
-```bash
-make docker-down
-```
-
-### Production Checklist
-
-- [ ] Set `ENVIRONMENT=production` in `.env`
-- [ ] Configure proper `ANTHROPIC_API_KEY`
-- [ ] Set up persistent volumes for data
-- [ ] Configure CORS origins
-- [ ] Set up Prometheus and Grafana
-- [ ] Enable LangSmith tracing
-- [ ] Configure rate limiting
-- [ ] Set up health checks
-- [ ] Configure SSL/TLS
-- [ ] Set up log aggregation
-
-### Kubernetes Deployment
-
-Example Kubernetes manifest:
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: rag-agent
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: rag-agent
-  template:
-    metadata:
-      labels:
-        app: rag-agent
-    spec:
-      containers:
-      - name: rag-agent
-        image: multimodal-rag-agent:latest
-        ports:
-        - containerPort: 8000
-        env:
-        - name: ANTHROPIC_API_KEY
-          valueFrom:
-            secretKeyRef:
-              name: rag-secrets
-              key: anthropic-api-key
-        livenessProbe:
-          httpGet:
-            path: /api/v1/health/liveness
-            port: 8000
-          initialDelaySeconds: 30
-          periodSeconds: 10
-        readinessProbe:
-          httpGet:
-            path: /api/v1/health/readiness
-            port: 8000
-          initialDelaySeconds: 10
-          periodSeconds: 5
-```
-
-## 🔍 Troubleshooting
-
-### Common Issues
-
-**1. "ANTHROPIC_API_KEY not found"**
-```bash
-# Ensure .env file exists and contains your API key
-cp .env.example .env
-# Edit .env and add ANTHROPIC_API_KEY=your_key
-```
-
-**2. "Connection refused to Qdrant/Redis"**
-```bash
-# Start dependencies with Docker
-docker-compose -f docker/docker-compose.yml up -d qdrant redis
-
-# Or check if services are running
-docker ps
-```
-
-**3. "Module not found" errors**
-```bash
-# Ensure you're in the virtual environment
-source venv/bin/activate
-
-# Reinstall dependencies
-pip install -r requirements.txt
-```
-
-**4. OCR not working**
-```bash
-# Install Tesseract OCR
-brew install tesseract  # macOS
-sudo apt-get install tesseract-ocr  # Ubuntu
-```
-
-**5. Out of memory errors**
-```bash
-# Reduce batch size in configuration
-CHUNK_SIZE=256
-RETRIEVAL_TOP_K=5
-```
-
-### Debug Mode
-
-Enable debug logging:
-```bash
-export LOG_LEVEL=DEBUG
-python -m src.api.main
-```
-
-### Health Check
-
-```bash
-# Check system health
-curl http://localhost:8000/api/v1/health
-
-# Expected response:
-{
-  "status": "healthy",
-  "version": "0.1.0",
-  "dependencies": {
-    "llm": "configured",
-    "vector_db": "healthy",
-    "redis": "healthy"
-  }
-}
-```
-
-## 📊 Monitoring
-
-### Prometheus Metrics
-
-Available at: `http://localhost:9090`
-
-Key metrics:
-- `rag_queries_total` - Total RAG queries
-- `rag_query_duration_seconds` - Query latency
-- `rag_reflection_score` - Answer quality scores
-- `llm_requests_total` - LLM API calls
-- `cache_hits_total` / `cache_misses_total` - Cache performance
-
-### Grafana Dashboards
-
-Available at: `http://localhost:3000` (admin/admin)
-
-Import dashboards for:
-- RAG query performance
-- LLM usage and costs
-- System resource utilization
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📄 License
-
-MIT License - see LICENSE file for details
-
-## 🙏 Acknowledgments
-
-- [LangChain](https://langchain.com/) - LLM framework
-- [LangGraph](https://github.com/langchain-ai/langgraph) - Agentic workflows
-- [Anthropic](https://anthropic.com/) - Claude LLM
-- [Qdrant](https://qdrant.tech/) - Vector database
-- [FastAPI](https://fastapi.tiangolo.com/) - Web framework
-
-## 📞 Support
-
-- GitHub Issues: [Create an issue](https://github.com/yourusername/multimodal-rag-agent/issues)
-- Documentation: See `/docs` endpoint when running
-- Email: support@example.com
+NexusRAG transforms organizational documents and connected data sources into a permission-aware AI knowledge assistant. It combines semantic search, document ingestion, LLM-powered responses, source citations, and organization-level access control in a unified SaaS application.
 
 ---
 
-**Built with ❤️ using Python, LangGraph, and Claude**
+## Overview
+
+Organizations often store critical information across multiple platforms, making it difficult for employees to find accurate and relevant answers.
+
+NexusRAG addresses this problem by providing a centralized AI workspace where teams can connect their knowledge sources, upload documents, and ask natural-language questions.
+
+Unlike a basic document chatbot, NexusRAG incorporates multi-tenancy, subscription-based access, document-level permissions, and audit logging.
+
+## Key Features
+
+### 1. Multi-Tenant SaaS Architecture
+- Dedicated organization workspaces.
+- Organization-level data isolation.
+- Role-based access control for administrators and members.
+- JWT-based authentication and secure password hashing.
+- Organization-specific Qdrant collections.
+
+### 2. Intelligent RAG Pipeline
+- Document ingestion, parsing, and chunking.
+- Semantic embeddings using Sentence Transformers.
+- Vector similarity search with Qdrant.
+- Context-grounded LLM responses.
+- Source citations with relevance scores.
+- Configurable retrieval parameters.
+- Optional answer-quality reflection.
+
+### 3. Document Management & Data Connectors
+- Upload individual files or entire folders.
+- Support for PDF, DOCX, PPTX, TXT, Markdown, HTML, CSV, JSON, YAML, and source-code files.
+- Connector catalog for Google Drive, Notion, Slack, Confluence, AWS S3, and PostgreSQL.
+- Selective read-only source scopes.
+- Document-level AI access controls.
+- Company-wide and administrator-only document visibility.
+
+### 4. Access Control & Data Security
+- Organization-aware retrieval filtering.
+- Role-based document visibility.
+- Immediate vector deletion when AI access is revoked.
+- Connector disconnection and associated vector cleanup.
+- Protected API endpoints.
+- Subscription-based workspace access.
+
+### 5. Subscription & Billing Management
+- Starter, Growth, and Enterprise plans.
+- Monthly and annual billing options.
+- Checkout workflow with simulated payment processing.
+- Subscription management and cancellation.
+- Invoice generation and persistent billing history.
+
+### 6. Team Management & Analytics
+- Invite and remove workspace members.
+- Workspace usage statistics.
+- Query audit history.
+- Document ingestion logs.
+- Organization-level analytics.
+
+### 7. Flexible LLM Integration
+Supports multiple LLM providers:
+- **Ollama:** Local inference using Gemma 3 (4B).
+- **OpenAI-compatible APIs:** Configurable providers such as Groq and OpenRouter.
+- **Anthropic:** Optional Claude integration.
+
+The application can also fall back to grounded extractive synthesis when an external LLM provider is unavailable.
+
+### 8. Monitoring & Deployment
+- Docker-based deployment.
+- Docker Compose orchestration.
+- FastAPI health endpoints.
+- Prometheus metrics.
+- Grafana monitoring.
+- Redis integration.
+- Nginx reverse proxy for frontend and backend communication.
+
+---
+
+## Architecture
+
+```text
+                  NexusRAG SaaS Platform
+                           |
+              +------------+------------+
+              |                         |
+         React Frontend            FastAPI Backend
+              |                         |
+       +------+------+          +-------+--------+
+       |      |      |          |       |        |
+      Auth  Billing Workspace  Auth  Connectors  RAG API
+       |      |      |          |       |        |
+       +------+------+----------+-------+--------+
+                           |
+                    Organization Layer
+                           |
+              +------------+------------+
+              |                         |
+         SQLite Database           Qdrant Vector DB
+              |                         |
+       Users / Teams             Organization-
+       Subscriptions             specific vectors
+       Invoices                   |
+       Documents                  |
+       Audit Logs                 |
+                                  |
+                         RAG Retrieval Pipeline
+                                  |
+                    +-------------+-------------+
+                    |             |             |
+                 Document      Embeddings    Similarity
+                 Ingestion     & Chunking      Search
+                    |             |             |
+                    +-------------+-------------+
+                                  |
+                           Retrieved Context
+                                  |
+                           LLM Generation
+                                  |
+                         Answer + Citations
+```
+
+---
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React.js, Vite, Tailwind CSS |
+| Backend | Python, FastAPI |
+| Database | SQLite, SQLAlchemy |
+| Vector Database | Qdrant |
+| Embeddings | Sentence Transformers |
+| LLM Integration | Ollama, Gemma 3, Anthropic, OpenAI-compatible APIs |
+| RAG | LangChain-based retrieval components and custom RAG orchestration |
+| Authentication | JWT, PBKDF2-HMAC-SHA256 |
+| Caching | Redis |
+| Deployment | Docker, Docker Compose |
+| Web Server | Nginx |
+| Monitoring | Prometheus, Grafana |
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3.11+
+- Node.js 22+
+- Docker Desktop
+- Docker Compose
+- Ollama (optional, for local LLM inference)
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/tanisha685/multimodal-RAG-agent.git
+
+cd multimodal-RAG-agent
+```
+
+### 2. Configure Environment Variables
+
+Create your environment file:
+
+```bash
+cp .env.example .env
+```
+
+Configure the required application settings.
+
+For local LLM inference, configure:
+
+```env
+LLM_PROVIDER=ollama
+LLM_BASE_URL=http://host.docker.internal:11434
+LLM_MODEL=gemma3:4b
+```
+
+Make sure Ollama is running and the model is available:
+
+```bash
+ollama pull gemma3:4b
+```
+
+For optional cloud inference, configure the appropriate provider credentials in `.env`.
+
+**Never commit your `.env` file or API keys to GitHub.**
+
+### 3. Launch the Application
+
+Start Docker Desktop and run:
+
+```bash
+docker compose -f docker/docker-compose.yml up -d --build
+```
+
+This starts the application services, including the frontend, API, Qdrant, Redis, Prometheus, and Grafana.
+
+### 4. Access NexusRAG
+
+| Service | URL |
+|---|---|
+| Web Application | http://localhost:8080 |
+| FastAPI Swagger Docs | http://localhost:8001/docs |
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3000 |
+| Qdrant Dashboard/API | http://localhost:6335 |
+
+---
+
+## Application Workflow
+
+1. **Create an Organization:** Register a company workspace and establish an isolated organizational environment.
+2. **Choose a Subscription:** Select a subscription plan and complete the simulated checkout.
+3. **Connect Knowledge Sources:** Approve the required connector scopes or upload individual documents and folders.
+4. **Manage Permissions:** Configure document visibility and control whether individual files can be accessed by AI.
+5. **Ask Questions:** Interact with the AI assistant using natural-language queries.
+6. **Explore Citations:** Inspect retrieved sources and their relevance scores to understand the basis of generated answers.
+7. **Manage Your Team:** Invite members, manage access, and review workspace activity.
+8. **Monitor Usage:** Explore query history, ingestion activity, and workspace analytics.
+
+---
+
+## Security & Access Control
+
+NexusRAG implements several layers of access control:
+
+- **Tenant Isolation:** Each organization receives a dedicated Qdrant collection.
+- **Authentication:** Password hashing and signed JWT authentication.
+- **Role-Based Access:** Different permissions for administrators and regular members.
+- **Document-Level Permissions:** Retrieval filters enforce document visibility and AI access settings.
+- **Access Revocation:** Disabling AI access removes the corresponding vectors from the vector database.
+- **Subscription Enforcement:** Protected workspace endpoints require an active subscription.
+
+These controls are designed to prevent unauthorized cross-organization and restricted-document retrieval.
+
+---
+
+## API Overview
+
+The backend exposes RESTful endpoints under `/api/v1`.
+
+| Module | Endpoint | Functionality |
+|---|---|---|
+| Authentication | `/api/v1/auth` | Organization signup, login, user management |
+| Billing | `/api/v1/billing` | Plans, checkout, subscriptions, invoices |
+| Connectors | `/api/v1/connectors` | Manage external data sources |
+| Documents | `/api/v1/documents` | Upload and manage documents |
+| Workspace | `/api/v1/workspace` | RAG chat, analytics, query history |
+| Health | `/api/v1/health` | Service health checks |
+| Monitoring | `/metrics` | Prometheus metrics |
+
+Interactive API documentation is available at:
+
+http://localhost:8001/docs
+
+---
+
+## Testing & Verification
+
+The following checks have been performed during development:
+
+- Frontend production build using Vite.
+- Backend Python syntax validation.
+- Authentication and password-hashing unit checks.
+- JWT creation, verification, and tamper-rejection checks.
+- Deterministic Qdrant point ID validation.
+- Organization registration and workspace provisioning.
+- Subscription paywall enforcement.
+- Simulated checkout and invoice creation.
+- Document ingestion and vector indexing.
+- RAG question answering with retrieved citations.
+- Document access revocation and vector deletion.
+- Connector disconnection and vector cleanup.
+- DOCX document ingestion, including table extraction.
+- Live local LLM inference using Ollama and Gemma 3 (4B).
+
+---
+
+## Future Improvements
+
+Potential areas for further development include:
+
+- Production payment gateway integration with Stripe or Razorpay.
+- Real OAuth integrations for external data connectors.
+- PostgreSQL migration for production-grade relational persistence.
+- Advanced hybrid retrieval combining dense and sparse search.
+- Improved document parsing for complex multimodal content.
+- Background ingestion workers and asynchronous processing.
+- Comprehensive automated integration and security testing.
+- Production deployment with HTTPS, secrets management, and distributed infrastructure.
+
+---
+
+## Project Structure
+
+```text
+multimodal-rag-agent/
+│
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── LandingPage.jsx
+│   │   │   ├── AuthPage.jsx
+│   │   │   ├── BillingView.jsx
+│   │   │   ├── ConnectorsView.jsx
+│   │   │   ├── ChatView.jsx
+│   │   │   └── TeamSettingsView.jsx
+│   │   ├── App.jsx
+│   │   └── index.css
+│   ├── Dockerfile
+│   └── package.json
+│
+├── src/
+│   ├── agents/
+│   ├── api/
+│   │   ├── routes/
+│   │   ├── dependencies.py
+│   │   └── main.py
+│   ├── database/
+│   ├── generation/
+│   ├── ingestion/
+│   ├── retrieval/
+│   └── utils/
+│
+├── docker/
+│   └── docker-compose.yml
+│
+├── tests/
+├── scripts/
+├── configs/
+├── requirements.txt
+├── .env.example
+└── README.md
+```
+
+---
+
+## License
+
+MIT License. See the `LICENSE` file for details.
+
+---
+
+## Author
+
+**Tanisha Srivastava**
+
+GitHub: https://github.com/tanisha685
+
+---
+
+**NexusRAG — Turning organizational knowledge into accessible, permission-aware intelligence.**
