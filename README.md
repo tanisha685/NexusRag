@@ -1,6 +1,9 @@
 # NexusRAG – Multi-Tenant AI Knowledge Management Platform
 
 **An AI-powered enterprise knowledge platform that enables organizations to securely connect, manage, and query their internal data through Retrieval-Augmented Generation (RAG).**
+<hr/>
+<img width="946" height="427" alt="Screenshot 2026-12-23 225624" src="https://github.com/user-attachments/assets/5dae6f32-2fea-45ac-85ef-33e04ba734bc" />
+
 
 NexusRAG transforms organizational documents and connected data sources into a permission-aware AI knowledge assistant. It combines semantic search, document ingestion, LLM-powered responses, source citations, and organization-level access control in a unified SaaS application.
 
@@ -13,6 +16,11 @@ Organizations often store critical information across multiple platforms, making
 NexusRAG addresses this problem by providing a centralized AI workspace where teams can connect their knowledge sources, upload documents, and ask natural-language questions.
 
 Unlike a basic document chatbot, NexusRAG incorporates multi-tenancy, subscription-based access, document-level permissions, and audit logging.
+<hr>
+<img width="958" height="477" alt="Screenshot 2026-12-23 225735" src="https://github.com/user-attachments/assets/5c8a7d1b-4b68-4194-8c37-39a1d413ee86" />
+<hr>
+<center><img width="771" height="409" alt="Screenshot 2026-12-23 225643" src="https://github.com/user-attachments/assets/48e1617c-b23a-46a2-97fb-3d2d94908dd8" /></center>
+
 
 ## Key Features
 
